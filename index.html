@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Java Threads Challenge - Edutecnica Edition</title>
+    <style>
+        :root {
+            --bg: #0d1117;
+            --card: #161b22;
+            --accent: #f08c00;
+            --success: #238636;
+            --error: #da3637;
+            --text: #c9d1d9;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            background: var(--card);
+            width: 100%;
+            max-width: 750px;
+            border-radius: 12px;
+            padding: 2rem;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border: 1px solid #30363d;
+        }
+
+        .hidden { display: none; }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 1.5rem;
+            font-weight: bold;
+            color: var(--accent);
+        }
+
+        .cheat-warning {
+            color: var(--error);
+            font-size: 0.8rem;
+            text-align: center;
+            margin-bottom: 1rem;
+            display: none;
+        }
+
+        pre {
+            background: #000;
+            padding: 1rem;
+            border-radius: 8px;
+            overflow-x: auto;
+            border: 1px solid #30363d;
+            font-family: 'Consolas', monospace;
+            line-height: 1.4;
+        }
+
+        .options { display: grid; gap: 10px; margin-top: 20px; }
+        
+        .option {
+            background: #21262d;
+            padding: 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            border: 1px solid #30363d;
+            transition: 0.3s;
+        }
+
+        .option:hover { background: #30363d; }
+        .option.correct { border-color: var(--success); color: #58a6ff; font-weight: bold; }
+        .option.wrong { border-color: var(--error); color: var(--error); }
+
+        .btn-main {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 20px;
+            width: 100%;
+        }
+
+        .voto-box {
+            font-size: 5rem;
+            font-weight: 800;
+            margin: 10px 0;
+        }
+
+        .voto-6 { color: #58a6ff; }
+        .voto-low { color: var(--error); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="cheat-indicator" class="cheat-warning">⚠️ RILEVATO CAMBIO TAB: Voto penalizzato per integrità della prova.</div>
+
+    <div id="start-screen">
+        <h1 style="text-align:center">Test: Thread in Java</h1>
+        <p style="text-align:center">10 domande a difficoltà progressiva basate sulle dispense Edutecnica.<br>Voto da 2 a 10.</p>
+        <button class="btn-main" onclick="init()">Inizia il Test</button>
+    </div>
+
+    <div id="quiz-screen" class="hidden">
+        <div class="header">
+            <span id="level-txt">LIV: 1</span>
+            <span id="timer-txt">00:00</span>
+        </div>
+        <div id="question-container">
+            <p id="q-text" style="font-size: 1.1rem;"></p>
+            <pre><code id="q-code"></code></pre>
+            <div id="options-box" class="options"></div>
+        </div>
+        <button id="next-btn" class="btn-main hidden" onclick="renderNext()">Continua</button>
+    </div>
+
+    <div id="result-screen" class="hidden" style="text-align:center">
+        <h2>Risultato Finale</h2>
+        <div id="voto-display" class="voto-box">--</div>
+        <p id="time-total"></p>
+        <p id="integrity-msg" style="font-style:italic; opacity: 0.7;"></p>
+        <button class="btn-main" onclick="location.reload()">Riprova</button>
+    </div>
+</div>
+
+<script>
+let step = 0;
+let correctAnswers = 0;
+let startTime;
+let cheatDetected = false;
+let totalTimeSec = 0;
+let selectedQuestions = [];
+
+// Rilevamento Cambio Tab
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden && step > 0 && step < 10) {
+        cheatDetected = true;
+        document.getElementById('cheat-indicator').style.display = 'block';
+    }
+});
+
+// POOL DI DOMANDE PROGRESSIVE (Solo concetti Edutecnica)
+const questionPool = [
+    // Livello 1: Concetto di base
+    [
+        { q: "Qual è la definizione corretta di Thread secondo Edutecnica?", code: "// Concetto teorico", o: ["Un processo pesante e indipendente", "Un'unità di esecuzione leggera dentro un processo", "Un file di testo eseguibile"], a: 1 },
+        { q: "Quale pacchetto contiene la classe Thread in Java?", code: "// Concetto teorico", o: ["java.io", "java.lang (non richiede import)", "java.util"], a: 1 }
+    ],
+    // Livello 2: Creazione tramite ereditarietà
+    [
+        { q: "Quale metodo devi obbligatoriamente sovrascrivere estendendo la classe Thread?", code: "class MioThread extends Thread {\n    // Quale metodo va qui?\n}", o: ["public void start()", "public void run()", "public void execute()"], a: 1 },
+        { q: "Se una classe estende già un'altra classe, può estendere anche Thread?", code: "class MiaClasse extends AltraClasse {\n    // Può estendere anche Thread?\n}", o: ["No, Java non supporta l'ereditarietà multipla", "Sì, usando la virgola", "Sì, sempre"], a: 0 }
+    ],
+    // Livello 3: Avvio del Thread
+    [
+        { q: "Quale metodo devi chiamare per avviare realmente un nuovo thread?", code: "MioThread t = new MioThread();\n// Come lo avvii?", o: ["t.run()", "t.start()", "t.execute()"], a: 1 },
+        { q: "Cosa succede se chiami direttamente t.run() invece di t.start()?", code: "MioThread t = new MioThread();\nt.run();", o: ["Viene creato un nuovo thread separato", "Il codice viene eseguito nel thread corrente (main)", "Genera un errore di compilazione"], a: 1 }
+    ],
+    // Livello 4: Sleep e Eccezioni
+    [
+        { q: "Quale eccezione controllata (checked) DEVE essere gestita usando Thread.sleep()?", code: "try {\n    Thread.sleep(1000);\n} catch (...) { }", o: ["IOException", "InterruptedException", "NullPointerException"], a: 1 },
+        { q: "Quanto dura la pausa con questa istruzione?", code: "Thread.sleep(2000);", o: ["20 millisecondi", "2 secondi", "20 secondi"], a: 1 }
+    ],
+    // Livello 5: Interfaccia Runnable
+    [
+        { q: "Qual è il modo corretto di creare un thread usando un oggetto Runnable?", code: "Runnable r = new MioRunnable();\n// Come crei il Thread?", o: ["Thread t = new Thread(r);", "Thread t = r.toThread();", "r.start();"], a: 0 },
+        { q: "Qual è la firma corretta del metodo dell'interfaccia Runnable?", code: "// Firma del metodo", o: ["public void run()", "public boolean run()", "public void run(int id)"], a: 0 }
+    ],
+    // Livello 6: Metodo join()
+    [
+        { q: "A cosa serve chiamare il metodo join() su un thread?", code: "t.join();", o: ["A unire due thread in uno solo", "A far attendere il thread corrente finché 't' non ha finito", "A far partire il thread in parallelo"], a: 1 },
+        { q: "Anche il metodo join(), come sleep(), richiede la gestione di quale eccezione?", code: "t.join();", o: ["InterruptedException", "NullPointerException", "ArithmeticException"], a: 0 }
+    ],
+    // Livello 7: Risorse condivise e problemi
+    [
+        { q: "Cosa può succedere se due thread modificano contemporaneamente la stessa variabile senza controllo?", code: "// Due thread su una risorsa comune", o: ["La JVM blocca automaticamente il programma", "Si possono verificare inconsistenze e perdita di dati", "I valori si sommano sempre correttamente"], a: 1 },
+        { q: "Come si chiama la situazione in cui l'esito dipende dall'ordine imprevedibile di esecuzione dei thread?", code: "// Fenomeno tipico dei thread", o: ["Race Condition (Corsa critica)", "Deadlock", "Polimorfismo"], a: 0 }
+    ],
+    // Livello 8: Sincronizzazione
+    [
+        { q: "Quale parola chiave si usa per impedire a più thread di accedere contemporaneamente a un metodo critico?", code: "public ... void incrementa() {\n    conteggio++;\n}", o: ["static", "synchronized", "volatile"], a: 1 },
+        { q: "Cosa succede quando un thread entra in un metodo 'synchronized'?", code: "// Thread su metodo synchronized", o: ["Acquisisce il lock dell'oggetto e gli altri thread devono attendere", "Il metodo viene eseguito più velocemente", "Viene creato un secondo lock"], a: 0 }
+    ],
+    // Livello 9: Ordine di esecuzione
+    [
+        { q: "Se avvio 3 thread contemporaneamente, in quale ordine eseguiranno le loro istruzioni?", code: "t1.start(); t2.start(); t3.start();", o: ["Sempre nell'ordine t1, t2, t3", "In ordine casuale e non deterministico", "In ordine inverso"], a: 1 },
+        { q: "Quale componente della JVM decide l'assegnazione della CPU ai vari thread?", code: "// Gestione della CPU", o: ["Il Garbage Collector", "Il Thread Scheduler", "Il compilatore Javac"], a: 1 }
+    ],
+    // Livello 10: Sfida Finale (Buone pratiche)
+    [
+        { q: "Perché Edutecnica e le buone pratiche Java suggeriscono di preferire Runnable rispetto a estendere Thread?", code: "// Best practice", o: ["Perché Runnable consuma meno memoria ram", "Perché lascia libera la possibilità di ereditare da un'altra classe", "Perché Runnable non richiede la gestione delle eccezioni"], a: 1 },
+        { q: "Qual è il modo moderno (Java 8+) per creare un thread al volo senza creare una classe intera?", code: "// Sintassi compatta", o: ["Thread t = new Thread(() -> System.out.println(\"Ok\"));", "Thread t = new Thread(void run() { });", "Thread t = new Thread.quick();"], a: 0 }
+    ]
+];
+
+function init() {
+    // Generazione test casuale: pesca 1 domanda a caso per ciascuno dei 10 livelli
+    selectedQuestions = questionPool.map(tier => {
+        const randomIndex = Math.floor(Math.random() * tier.length);
+        return tier[randomIndex];
+    });
+
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('quiz-screen').classList.remove('hidden');
+    startTime = Date.now();
+    setInterval(updateTimer, 1000);
+    renderNext();
+}
+
+function updateTimer() {
+    let elapsed = Math.floor((Date.now() - startTime) / 1000);
+    document.getElementById('timer-txt').innerText = 
+        `${Math.floor(elapsed/60).toString().padStart(2,'0')}:${(elapsed%60).toString().padStart(2,'0')}`;
+}
+
+function renderNext() {
+    if (step >= 10) return showResults();
+    
+    document.getElementById('next-btn').classList.add('hidden');
+    const q = selectedQuestions[step];
+    
+    document.getElementById('level-txt').innerText = `DOMANDA ${step + 1}/10`;
+    document.getElementById('q-text').innerText = q.q;
+    document.getElementById('q-code').innerText = q.code;
+    
+    const box = document.getElementById('options-box');
+    box.innerHTML = '';
+    
+    q.o.forEach((opt, i) => {
+        const d = document.createElement('div');
+        d.className = 'option';
+        d.innerText = opt;
+        d.onclick = () => check(i, q.a, d);
+        box.appendChild(d);
+    });
+}
+
+function check(idx, correct, el) {
+    const all = document.querySelectorAll('.option');
+    all.forEach(o => o.style.pointerEvents = 'none');
+
+    if (idx === correct) {
+        el.classList.add('correct');
+        correctAnswers++;
+    } else {
+        el.classList.add('wrong');
+        all[correct].classList.add('correct');
+    }
+    step++;
+    document.getElementById('next-btn').classList.remove('hidden');
+}
+
+function showResults() {
+    document.getElementById('quiz-screen').classList.add('hidden');
+    document.getElementById('result-screen').classList.remove('hidden');
+    
+    totalTimeSec = (Date.now() - startTime) / 1000;
+    
+    // Calcolo Voto Base (2 politico + 0.8 per ogni risposta esatta)
+    let votoBase = 2 + (correctAnswers * 0.8);
+    
+    // Bonus Velocità Soft (No ansia DSA/H): se finisci in meno di 120s con un buon punteggio
+    if (totalTimeSec < 120 && correctAnswers >= 7) votoBase += 0.5;
+    
+    // Malus per violazione integrità (cambio tab)
+    if (cheatDetected) votoBase -= 2.0;
+
+    // Blocca il voto nel range 2 - 10
+    votoBase = Math.min(10, Math.max(2, votoBase));
+    
+    const display = document.getElementById('voto-display');
+    display.innerText = votoBase.toFixed(1);
+    display.className = votoBase >= 6 ? 'voto-box voto-6' : 'voto-box voto-low';
+
+    document.getElementById('time-total').innerText = `Tempo totale: ${totalTimeSec.toFixed(2)} secondi`;
+    document.getElementById('integrity-msg').innerText = cheatDetected ? 
+        "Nota: Il voto è stato ridotto per rilevata uscita dalla finestra." : 
+        "Integrità sessione verificata.";
+}
+</script>
+
+</body>
+</html>
